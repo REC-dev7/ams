@@ -825,6 +825,20 @@ def test_admin_change_record():
     assert b"Changed the service rules" in c.get("/users").data
 
 
+def test_sign_in_redirect_stays_here():
+    m.DB = os.path.join(tempfile.mkdtemp(), "t.db")
+    m.init_db()
+    m.seed_demo()
+    c = m.app.test_client()
+    for bad in ["//evil.example", "https://evil.example", "/%09/evil.example", "/%0A/evil.example", "/%0D/evil.example", "/%5Cevil.example"]:
+        c.post("/logout", data={"csrf": csrf(c, "/login")})
+        r = post(c, "/login?next=" + bad, {"username": "admin", "password": "demo-admin-2026"}, "/login")
+        assert r.status_code == 302 and r.location == "/", (bad, r.location)
+    c.post("/logout", data={"csrf": csrf(c, "/login")})
+    r = post(c, "/login?next=/account%3Fx%3D1", {"username": "admin", "password": "demo-admin-2026"}, "/login")
+    assert r.location == "/account?x=1", r.location  # a normal page still works
+
+
 if __name__ == "__main__":
     test_flow()
     test_old_database_upgrades()
@@ -843,4 +857,5 @@ if __name__ == "__main__":
     test_passwords_and_idle_sign_out()
     test_admin_change_record()
     test_rating_auto_close_and_health()
+    test_sign_in_redirect_stays_here()
     print("ok")

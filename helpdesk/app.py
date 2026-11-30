@@ -480,7 +480,9 @@ def login():
             session.clear()
             session["uid"], session["seen"] = u["id"], int(time.time())
             nxt = request.args.get("next", "")
-            return redirect(nxt if nxt.startswith("/") and not nxt.startswith("//") else url_for("dashboard"))
+            # only our own pages: a tab or newline is dropped from the address later, which would turn "/<tab>/site" into "//site"
+            safe = nxt.startswith("/") and not nxt.startswith("//") and nxt.isprintable() and "\\" not in nxt
+            return redirect(nxt if safe else url_for("dashboard"))
         else:
             db().execute("INSERT INTO login_failures(username) VALUES (?)", (name[:80],))
             db().commit()

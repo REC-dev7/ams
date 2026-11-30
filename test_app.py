@@ -1026,6 +1026,20 @@ def test_custody_ack_kept():
     assert row("SELECT ack_by, ack_at FROM custody WHERE id=?", cid) == first  # a second click doesn't overwrite who confirmed
 
 
+def test_sign_in_redirect_stays_here():
+    m.DB = os.path.join(tempfile.mkdtemp(), "t.db")
+    m.init_db()
+    m.seed_demo()
+    c = m.app.test_client()
+    for bad in ["//evil.example", "https://evil.example", "/%09/evil.example", "/%0A/evil.example", "/%0D/evil.example", "/%5Cevil.example"]:
+        c.post("/logout", data={"csrf": csrf(c, "/login")})
+        r = post(c, "/login?next=" + bad, {"username": "admin", "password": "demo-admin-2026"}, "/login")
+        assert r.status_code == 302 and r.location == "/", (bad, r.location)
+    c.post("/logout", data={"csrf": csrf(c, "/login")})
+    r = post(c, "/login?next=/account%3Fx%3D1", {"username": "admin", "password": "demo-admin-2026"}, "/login")
+    assert r.location == "/account?x=1", r.location  # a normal page still works
+
+
 if __name__ == "__main__":
     test_flow()
     test_tags_are_unique_under_concurrency()
@@ -1042,4 +1056,5 @@ if __name__ == "__main__":
     test_passwords_and_idle_sign_out()
     test_admin_change_record()
     test_custody_ack_kept()
+    test_sign_in_redirect_stays_here()
     print("ok")
