@@ -413,13 +413,13 @@ def test_import_wizard():
     made = row_all("SELECT * FROM assets WHERE import_batch_id=? ORDER BY id", bid)
     assert len(made) == 7 and len({a["tag"] for a in made}) == 7 and all(a["tag"].startswith("AMS-") for a in made)
     a1 = made[0]
-    assert (a1["lifecycle_stage"], a1["legacy_code"], a1["acquisition_basis"], a1["managing_dept_id"]) == ("Deployed", "REC / MECH/T.E.LAB L 1/P 07", "Opening stock (old record)", int(dept("Mechanical")))
-    assert row("SELECT value FROM asset_ids WHERE asset_id=? AND kind='external' AND source='College ERP'", a1["id"])["value"] == "304"
+    assert (a1["lifecycle_stage"], a1["legacy_code"], a1["acquisition_basis"], a1["managing_dept_id"]) == ("Deployed", "DEMO / MECH/LAB-1/P 01", "Opening stock (old record)", int(dept("Mechanical")))
+    assert row("SELECT value FROM asset_ids WHERE asset_id=? AND kind='external' AND source='College ERP'", a1["id"])["value"] == "101"
     cu = row("SELECT * FROM custody WHERE asset_id=? AND ended_at IS NULL", a1["id"])
     assert cu["holder_type"] == "Department" and cu["started_on"] == "2026-09-11" and row("SELECT source_json FROM assets WHERE id=?", a1["id"])["source_json"]
-    assert row("SELECT person FROM custody WHERE asset_id=? AND ended_at IS NULL", made[3]["id"])["person"] == "Dr. A. Kumar"
+    assert row("SELECT person FROM custody WHERE asset_id=? AND ended_at IS NULL", made[3]["id"])["person"] == "Dr. Demo Person"
     assert row("SELECT 1 FROM rooms WHERE name='Thermal Lab 1'") and row("SELECT 1 FROM categories WHERE name='A/V Equipments'")
-    assert f"/assets/{a1['id']}".encode() in c.get("/assets?q=T.E.LAB").data  # found by the old code
+    assert f"/assets/{a1['id']}".encode() in c.get("/assets?q=LAB-1").data  # found by the old code
     assert row("SELECT status FROM import_batches WHERE id=?", bid)["status"] == "Approved"
     assert c.get(f"/imports/{bid}/errors.csv").data.startswith(b"row,decision,problems")
 
@@ -431,13 +431,13 @@ def test_import_wizard():
     assert row("SELECT COUNT(*) n FROM staged_rows WHERE batch_id=? AND decision='Create'", bid2)["n"] == 0
     assert row("SELECT COUNT(*) n FROM staged_rows WHERE batch_id=? AND dup_asset_id IS NOT NULL", bid2)["n"] == 8
     post(c, f"/imports/{bid2}/approve", {"reviewed": "1"}, f"/imports/{bid2}/preview")
-    assert row("SELECT COUNT(*) n FROM assets WHERE legacy_code='REC / MECH/T.E.LAB L 1/P 07'")["n"] == 1
+    assert row("SELECT COUNT(*) n FROM assets WHERE legacy_code='DEMO / MECH/LAB-1/P 01'")["n"] == 1
 
     # 5. a duplicate can fill the blanks of the existing asset, never overwriting what is there
     with m.app.app_context():
         m.db().execute("UPDATE assets SET brand=NULL WHERE id=?", (a1["id"],))
         m.db().commit()
-    r, bid3 = upload(c, "with-brand.csv", b"Asset,Asset Code,Make,Category,Department\nOther name,REC / MECH/T.E.LAB L 1/P 07,Kirloskar,A/V Equipments,Mechanical\n")
+    r, bid3 = upload(c, "with-brand.csv", b"Asset,Asset Code,Make,Category,Department\nOther name,DEMO / MECH/LAB-1/P 01,Kirloskar,A/V Equipments,Mechanical\n")
     map_step(c, bid3)
     sid = row("SELECT id FROM staged_rows WHERE batch_id=?", bid3)["id"]
     post(c, f"/imports/{bid3}/preview", {f"d_{sid}": "Update"}, f"/imports/{bid3}/preview")
@@ -1040,6 +1040,21 @@ def test_sign_in_redirect_stays_here():
     assert r.location == "/account?x=1", r.location  # a normal page still works
 
 
+def test_security_headers():
+    m.DB = os.path.join(tempfile.mkdtemp(), "t.db")
+    m.init_db()
+    m.seed_demo()
+    c = m.app.test_client()
+    r = c.get("/login")
+    assert "object-src 'none'" in r.headers["Content-Security-Policy"] and "form-action 'self'" in r.headers["Content-Security-Policy"]
+    assert "Strict-Transport-Security" not in r.headers  # plain http on this PC
+    m.app.config["SESSION_COOKIE_SECURE"] = True
+    try:
+        assert c.get("/login").headers["Strict-Transport-Security"] == "max-age=31536000"
+    finally:
+        m.app.config["SESSION_COOKIE_SECURE"] = False
+
+
 if __name__ == "__main__":
     test_flow()
     test_tags_are_unique_under_concurrency()
@@ -1057,4 +1072,5 @@ if __name__ == "__main__":
     test_admin_change_record()
     test_custody_ack_kept()
     test_sign_in_redirect_stays_here()
+    test_security_headers()
     print("ok")

@@ -417,12 +417,23 @@ def template_globals():
     }
 
 
+# ponytail: 'unsafe-inline' because pages have inline scripts and onclick handlers, so this limits where files load from and
+# where forms post, not injected inline script. To block that too, move inline code into static files and drop it.
+CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+       "font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; object-src 'none'; base-uri 'self'; "
+       "form-action 'self'; frame-ancestors 'none'")
+
+
 @app.after_request
 def security_headers(resp):
     resp.headers.setdefault("X-Content-Type-Options", "nosniff")
     resp.headers.setdefault("X-Frame-Options", "DENY")
     resp.headers.setdefault("Referrer-Policy", "same-origin")
     resp.headers.setdefault("X-Robots-Tag", "noindex")
+    if resp.mimetype == "text/html":  # not on PDFs: object-src would block the browser's PDF viewer
+        resp.headers.setdefault("Content-Security-Policy", CSP)
+    if app.config["SESSION_COOKIE_SECURE"]:  # only where the site is served over HTTPS
+        resp.headers.setdefault("Strict-Transport-Security", "max-age=31536000")
     return resp
 
 

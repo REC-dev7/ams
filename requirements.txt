@@ -1,3 +1,4 @@
 flask>=3.1
+werkzeug>=3.1.9  # 3.1.8 and older: CVE-2026-102598 (Windows device names)
 gunicorn>=22
 openpyxl>=3.1

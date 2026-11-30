@@ -839,6 +839,21 @@ def test_sign_in_redirect_stays_here():
     assert r.location == "/account?x=1", r.location  # a normal page still works
 
 
+def test_security_headers():
+    m.DB = os.path.join(tempfile.mkdtemp(), "t.db")
+    m.init_db()
+    m.seed_demo()
+    c = m.app.test_client()
+    r = c.get("/login")
+    assert "object-src 'none'" in r.headers["Content-Security-Policy"] and "form-action 'self'" in r.headers["Content-Security-Policy"]
+    assert "Strict-Transport-Security" not in r.headers  # plain http on this PC
+    m.app.config["SESSION_COOKIE_SECURE"] = True
+    try:
+        assert c.get("/login").headers["Strict-Transport-Security"] == "max-age=31536000"
+    finally:
+        m.app.config["SESSION_COOKIE_SECURE"] = False
+
+
 if __name__ == "__main__":
     test_flow()
     test_old_database_upgrades()
@@ -858,4 +873,5 @@ if __name__ == "__main__":
     test_admin_change_record()
     test_rating_auto_close_and_health()
     test_sign_in_redirect_stays_here()
+    test_security_headers()
     print("ok")
